@@ -1,7 +1,7 @@
 import { openGroupById } from '../../../group-chats.js';
-import { STRINGS } from './i18n.js';
+import { ctx, save, settings, t, stripExt, bookKey, custom, titleOf, authorOf, genreOf, el, button, cover } from './data.js';
+import { openCard } from './card.js';
 
-const MODULE = 'ayrissa_bookshelf';
 const ACTIVE = 'stbs-active';
 
 let books = [];
@@ -11,52 +11,13 @@ let showHidden = false;
 let query = '';
 let opening = false;
 
-const ctx = () => SillyTavern.getContext();
-
-function settings() {
-    const store = ctx().extensionSettings;
-    store[MODULE] ??= {};
-    store[MODULE].enabled ??= true;
-    store[MODULE].lang ??= 'ru';
-    store[MODULE].hidden ??= {};
-    return store[MODULE];
-}
-
-const save = () => ctx().saveSettingsDebounced();
-
-function t(key, n) {
-    const text = (STRINGS[settings().lang] ?? STRINGS.ru)[key] ?? key;
-    return text.replace('{n}', n);
-}
-
-const stripExt = (name) => String(name ?? '').replace(/\.jsonl$/, '');
-const bookKey = ({ group, avatar, file }) => `${group ? 'group:' + group : 'char:' + avatar}/${file}`;
-
-function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-}
-
-function button(icon, label, onClick, showLabel = false) {
-    const node = el('button', 'stbs-btn menu_button');
-    node.type = 'button';
-    node.title = label;
-    node.setAttribute('aria-label', label);
-    node.append(el('i', `fa-solid ${icon}`));
-    if (showLabel) node.append(el('span', '', label));
-    node.addEventListener('click', onClick);
-    return node;
-}
-
 async function fetchBooks() {
     const { getRequestHeaders, characters, groups } = ctx();
     // Без параметра max сервер отдаёт все чаты
     const response = await fetch('/api/chats/recent', {
         method: 'POST',
         headers: getRequestHeaders(),
-        body: JSON.stringify({}),
+        body: JSON.stringify({ metadata: true }),
         cache: 'no-cache',
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -70,8 +31,12 @@ async function fetchBooks() {
         const covers = group
             ? (group.members ?? []).slice(0, 4).filter(a => characters.some(c => c.avatar === a))
             : [character.avatar];
+        const members = group ? characters.filter(c => group.members?.includes(c.avatar)) : [character];
+        const tagIds = ctx().tagMap[group?.id ?? character.avatar] ?? [];
         return {
             file,
+            tags: tagIds.map(id => ctx().tags.find(tag => tag.id === id)?.name).filter(Boolean),
+            worlds: [...new Set([item.chat_metadata?.world_info, ...members.map(c => c.data?.extensions?.world)].filter(Boolean))],
             group: group?.id ?? '',
             avatar: character?.avatar ?? '',
             owner: group?.name ?? character.name,
@@ -81,21 +46,6 @@ async function fetchBooks() {
             covers,
         };
     }).filter(Boolean).sort((a, b) => b.date - a.date);
-}
-
-function cover(book) {
-    const box = el('span', 'stbs-cover');
-    if (book.covers.length > 1) box.classList.add('stbs-collage');
-    for (const avatar of book.covers) {
-        const img = el('img');
-        img.src = `/characters/${encodeURIComponent(avatar)}`;
-        img.alt = '';
-        img.loading = 'lazy';
-        img.draggable = false;
-        box.append(img);
-    }
-    if (!book.covers.length) box.append(el('i', 'fa-solid fa-users'));
-    return box;
 }
 
 async function openBook(book) {
@@ -119,45 +69,31 @@ async function openBook(book) {
     }
 }
 
-function closeMenu() {
-    document.querySelector('.stbs-menu')?.remove();
-}
-
-function openMenu(book, x, y) {
-    closeMenu();
-    const menu = el('div', 'stbs-menu');
-    const hidden = !!settings().hidden[bookKey(book)];
-    menu.append(el('b', '', book.file));
-    menu.append(el('small', '', [book.owner, book.author, t('pages', book.messages)].filter(Boolean).join(', ')));
-    menu.append(button('fa-book-open', t('open'), () => { closeMenu(); openBook(book); }, true));
-    menu.append(button(hidden ? 'fa-eye' : 'fa-eye-slash', t(hidden ? 'unhide' : 'hide'), () => {
-        if (hidden) delete settings().hidden[bookKey(book)];
-        else settings().hidden[bookKey(book)] = true;
-        save();
-        closeMenu();
-        render();
-    }, true));
-    menu.addEventListener('click', e => e.stopPropagation());
-    document.body.append(menu);
-    const rect = menu.getBoundingClientRect();
-    menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`;
-    menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - rect.height - 8))}px`;
+function showCard(book) {
+    openCard(book, {
+        books,
+        openBook,
+        onChange(deleted) {
+            if (deleted) books.splice(books.indexOf(deleted), 1);
+            render();
+        },
+    });
 }
 
 function bookElement(book) {
     const cell = el('div', 'stbs-cell');
     const node = el('button', 'stbs-book');
     node.type = 'button';
-    node.title = `${book.file}\n${book.owner}\n${t('pages', book.messages)}`;
-    node.append(cover(book), el('span', 'stbs-booktitle', book.file));
+    node.title = `${titleOf(book)}\n${book.owner}\n${t('pages', book.messages)}`;
+    node.append(cover(book), el('span', 'stbs-booktitle', titleOf(book)));
+    const { status } = custom(book);
+    if (status) node.append(el('span', `stbs-dot stbs-status-${status}`));
     node.addEventListener('click', () => openBook(book));
     node.addEventListener('contextmenu', (event) => {
         event.preventDefault();
-        const rect = node.getBoundingClientRect();
-        // С клавиатуры (Shift+F10) координат мыши нет
-        openMenu(book, event.clientX || rect.right, event.clientY || rect.top);
+        showCard(book);
     });
-    cell.append(node, el('span', 'stbs-plate', book.owner));
+    cell.append(node, el('span', 'stbs-plate', authorOf(book) || book.owner));
     return cell;
 }
 
@@ -170,7 +106,7 @@ function render() {
     if (!hiddenCount) showHidden = false;
     const needle = query.trim().toLocaleLowerCase();
     const list = books.filter(b => !!hidden[bookKey(b)] === showHidden
-        && `${b.file} ${b.owner} ${b.author}`.toLocaleLowerCase().includes(needle));
+        && `${titleOf(b)} ${b.file} ${b.owner} ${authorOf(b)} ${genreOf(b)} ${custom(b).series ?? ''}`.toLocaleLowerCase().includes(needle));
 
     root.querySelector('.stbs-count').textContent = t('count', books.length - hiddenCount);
     const toggle = root.querySelector('.stbs-hidden-toggle');
@@ -232,7 +168,6 @@ async function mount(chat) {
 }
 
 function unmount() {
-    closeMenu();
     document.querySelector('.stbs')?.remove();
     document.getElementById('chat')?.classList.remove(ACTIVE);
 }
@@ -310,17 +245,28 @@ jQuery(() => {
     new MutationObserver(sync).observe(chat, { childList: true });
     sync();
 
-    // Скрытый чат остаётся скрытым после переименования
+    // Скрытие и карточка книги сохраняются после переименования чата или персонажа
     eventSource.on(eventTypes.CHAT_RENAMED, ({ avatarId, groupId, oldFileName, newFileName }) => {
         const make = (name) => bookKey({ group: groupId, avatar: avatarId, file: stripExt(name) });
-        const { hidden } = settings();
-        if (!hidden[make(oldFileName)]) return;
-        delete hidden[make(oldFileName)];
-        hidden[make(newFileName)] = true;
+        for (const store of [settings().hidden, settings().books]) {
+            moveKey(store, make(oldFileName), make(newFileName));
+        }
         save();
     });
-
-    document.addEventListener('click', closeMenu);
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
-    chat.addEventListener('scroll', closeMenu);
+    eventSource.on(eventTypes.CHARACTER_RENAMED, (oldAvatar, newAvatar) => {
+        const prefix = `char:${oldAvatar}/`;
+        for (const store of [settings().hidden, settings().books]) {
+            for (const key of Object.keys(store).filter(k => k.startsWith(prefix))) {
+                moveKey(store, key, `char:${newAvatar}/${key.slice(prefix.length)}`);
+            }
+        }
+        moveKey(settings().cycles, oldAvatar, newAvatar);
+        save();
+    });
 });
+
+function moveKey(store, from, to) {
+    if (!(from in store) || from === to) return;
+    store[to] = store[from];
+    delete store[from];
+}
