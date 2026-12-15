@@ -1,7 +1,7 @@
 import { deleteCharacterChatByName } from '../../../../script.js';
 import { deleteGroupChatByName } from '../../../group-chats.js';
 import {
-    STATUSES, ctx, save, settings, t, bookKey, custom, titleOf, authorOf, genreOf, worldOf, el, button, cover,
+    STATUSES, ctx, save, settings, t, bookKey, custom, titleOf, authorOf, genreOf, worldOf, el, button, cover, uploadImage, stars, formatRating,
 } from './data.js';
 
 /** Даты первого и последнего сообщения (YYYY-MM-DD) */
@@ -26,7 +26,6 @@ async function chatDates(book) {
 }
 
 const showDate = (iso) => iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(settings().lang) : '';
-const stars = (rating) => rating ? '★'.repeat(rating) + '☆'.repeat(5 - rating) : '';
 
 /** Другие книги той же серии или цикла, по порядку номеров */
 function related(book, books) {
@@ -71,26 +70,6 @@ function field(label, control) {
     return node;
 }
 
-/** Уменьшает картинку и сохраняет её на сервере таверны */
-async function uploadCover(file) {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 600 / Math.max(bitmap.width, bitmap.height));
-    const canvas = el('canvas');
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const [header, image] = canvas.toDataURL('image/webp', 0.9).split(',');
-    const format = header.includes('image/webp') ? 'webp' : 'png';
-    const response = await fetch('/api/images/upload', {
-        method: 'POST',
-        headers: ctx().getRequestHeaders(),
-        body: JSON.stringify({ image, format, ch_name: 'bookshelf', filename: `cover_${Date.now()}` }),
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const { path } = await response.json();
-    return '/' + path.replace(/\\/g, '/').replace(/^\//, '').split('/').map(encodeURIComponent).join('/');
-}
-
 export async function openCard(book, { books, openBook, onChange }) {
     const { Popup, POPUP_TYPE } = ctx();
     const content = el('div', 'stbs-card');
@@ -109,7 +88,11 @@ export async function openCard(book, { books, openBook, onChange }) {
         const heading = el('div');
         heading.append(el('h3', '', titleOf(book)), el('div', '', authorOf(book)), el('small', '', book.owner));
         if (data.status) heading.append(el('div', `stbs-status stbs-status-${data.status}`, t(`status_${data.status}`)));
-        if (data.rating) heading.append(el('div', 'stbs-stars', stars(data.rating)));
+        const rate = el('button', 'stbs-rate menu_button');
+        rate.type = 'button';
+        rate.append(stars(data.rating), el('span', '', data.rating ? `${formatRating(data.rating)} / 5` : t('rate')));
+        rate.addEventListener('click', rating);
+        heading.append(rate);
         head.append(art, heading);
 
         const info = el('dl', 'stbs-info');
@@ -139,10 +122,28 @@ export async function openCard(book, { books, openBook, onChange }) {
                 onChange();
                 view();
             }, true),
+            button('fa-star', t(settings().favorites[bookKey(book)] ? 'unfavorite' : 'favorite'), () => {
+                if (settings().favorites[bookKey(book)]) delete settings().favorites[bookKey(book)];
+                else settings().favorites[bookKey(book)] = true;
+                save();
+                onChange();
+                view();
+            }, true),
             remove,
         );
 
-        content.replaceChildren(head, info);
+        const views = el('div', 'stbs-actions');
+        views.append(el('span', '', t('view')));
+        for (const [key, icon] of [['cover', 'fa-image'], ['spine', 'fa-grip-lines-vertical'], ['lying', 'fa-grip-lines']]) {
+            const choice = button(icon, t(`view_${key}`), () => {
+                setValue('view', key === 'cover' ? '' : key);
+                view();
+            }, true);
+            choice.setAttribute('aria-pressed', String((data.view || 'cover') === key));
+            views.append(choice);
+        }
+
+        content.replaceChildren(head, info, views);
         for (const [label, list] of related(book, books)) {
             const row = el('div', 'stbs-related');
             for (const [no, other] of list) {
@@ -162,6 +163,51 @@ export async function openCard(book, { books, openBook, onChange }) {
         content.append(actions);
     }
 
+    function setValue(name, value) {
+        const entry = { ...custom(book) };
+        if (value) entry[name] = value;
+        else delete entry[name];
+        if (Object.keys(entry).length) settings().books[bookKey(book)] = entry;
+        else delete settings().books[bookKey(book)];
+        save();
+        onChange();
+    }
+
+    function rating() {
+        let value = Number(custom(book).rating) || 0;
+        const preview = el('div', 'stbs-bigstars');
+        const number = el('div', 'stbs-bignumber');
+        const slider = input('range', value);
+        slider.className = 'stbs-slider';
+        slider.min = '0';
+        slider.max = '5';
+        slider.step = '0.05';
+        slider.value = String(value);
+        slider.setAttribute('aria-label', t('myRating'));
+        const set = (next) => {
+            value = Math.min(5, Math.max(0, Math.round(next * 20) / 20));
+            slider.value = String(value);
+            preview.replaceChildren(stars(value));
+            number.textContent = `${value.toFixed(2)} / 5`;
+        };
+        slider.addEventListener('input', () => set(Number(slider.value)));
+        set(value);
+
+        const fine = el('div', 'stbs-fine');
+        fine.append(
+            button('fa-minus', '−0.05', () => set(value - .05)),
+            el('small', '', t('precise')),
+            button('fa-plus', '+0.05', () => set(value + .05)),
+        );
+        const actions = el('div', 'stbs-actions stbs-center');
+        actions.append(
+            button('fa-check', t('save'), () => { setValue('rating', value); view(); }, true),
+            button('fa-xmark', t('cancel'), view, true),
+            button('fa-trash', t('removeRating'), () => { setValue('rating', 0); view(); }, true),
+        );
+        content.replaceChildren(el('h3', '', t('myRating')), preview, number, slider, fine, actions);
+    }
+
     function edit() {
         const data = custom(book);
         const cycle = (!book.group && settings().cycles[book.avatar]) || {};
@@ -176,7 +222,6 @@ export async function openCard(book, { books, openBook, onChange }) {
         const cycleName = input('text', cycle.name);
         const cycleNo = input('number', cycle.no);
         const status = select(STATUSES.map(s => [s, t(s ? `status_${s}` : 'notSet')]), data.status);
-        const rating = select([0, 1, 2, 3, 4, 5].map(n => [String(n || ''), n ? stars(n) : t('notSet')]), data.rating ? String(data.rating) : '');
         const start = input('date', data.start || dates.start);
         const end = input('date', data.end || dates.end);
 
@@ -201,6 +246,9 @@ export async function openCard(book, { books, openBook, onChange }) {
         file.accept = 'image/*';
         const saveButton = button('fa-check', t('save'), () => {
             const entry = {
+                // Оценка и вид задаются в самой карточке
+                rating: data.rating,
+                view: data.view,
                 title: title.value.trim(),
                 author: author.value.trim(),
                 world: world.value.trim(),
@@ -208,7 +256,6 @@ export async function openCard(book, { books, openBook, onChange }) {
                 series: series.value.trim(),
                 seriesNo: seriesNo.value,
                 status: status.value,
-                rating: Number(rating.value) || 0,
                 // Даты храним только если они отличаются от автоматических
                 start: start.value !== dates.start ? start.value : '',
                 end: end.value !== dates.end ? end.value : '',
@@ -232,7 +279,7 @@ export async function openCard(book, { books, openBook, onChange }) {
             if (!file.files[0]) return;
             saveButton.disabled = true;
             try {
-                newCover = await uploadCover(file.files[0]);
+                newCover = await uploadImage(file.files[0], 'cover');
                 toastr.info(t('coverReady'));
             } catch (error) {
                 console.error('[Bookshelf] cover', error);
@@ -250,7 +297,7 @@ export async function openCard(book, { books, openBook, onChange }) {
         const form = el('div', 'stbs-form');
         form.append(
             field(t('titleLabel'), title), field(t('author'), author),
-            field(t('status'), status), field(t('rating'), rating),
+            field(t('status'), status),
             field(t('world'), world), field(t('genre'), genre),
             field(t('series'), series), field(t('seriesNo'), seriesNo),
         );
@@ -275,6 +322,7 @@ export async function openCard(book, { books, openBook, onChange }) {
             }
             delete settings().books[bookKey(book)];
             delete settings().hidden[bookKey(book)];
+            delete settings().favorites[bookKey(book)];
             save();
             await close();
             onChange(book);

@@ -1,5 +1,7 @@
 import { openGroupById } from '../../../group-chats.js';
-import { ctx, save, settings, t, stripExt, bookKey, custom, titleOf, authorOf, genreOf, el, button, cover } from './data.js';
+import { ctx, save, settings, t, stripExt, bookKey, custom, titleOf, authorOf, genreOf, el, button } from './data.js';
+import { drawShelves } from './shelf.js';
+import { openDecorPicker } from './decor.js';
 import { openCard } from './card.js';
 
 const ACTIVE = 'stbs-active';
@@ -80,23 +82,6 @@ function showCard(book) {
     });
 }
 
-function bookElement(book) {
-    const cell = el('div', 'stbs-cell');
-    const node = el('button', 'stbs-book');
-    node.type = 'button';
-    node.title = `${titleOf(book)}\n${book.owner}\n${t('pages', book.messages)}`;
-    node.append(cover(book), el('span', 'stbs-booktitle', titleOf(book)));
-    const { status } = custom(book);
-    if (status) node.append(el('span', `stbs-dot stbs-status-${status}`));
-    node.addEventListener('click', () => openBook(book));
-    node.addEventListener('contextmenu', (event) => {
-        event.preventDefault();
-        showCard(book);
-    });
-    cell.append(node, el('span', 'stbs-plate', authorOf(book) || book.owner));
-    return cell;
-}
-
 /** Перерисовывает только книги и счётчики, не трогая поле поиска */
 function render() {
     const root = document.querySelector('.stbs');
@@ -113,8 +98,8 @@ function render() {
     toggle.hidden = !hiddenCount;
     toggle.querySelector('span').textContent = showHidden ? t('backToShelf') : t('showHidden', hiddenCount);
 
-    const shelves = root.querySelector('.stbs-shelves');
-    shelves.replaceChildren(...list.map(bookElement));
+    drawShelves(root.querySelector('.stbs-shelves'), books, needle || showHidden ? list : null,
+        { open: openBook, card: showCard, change: render });
     const message = root.querySelector('.stbs-message');
     message.textContent = list.length ? '' : t(needle ? 'notFound' : showHidden ? 'noHidden' : 'empty');
 }
@@ -143,6 +128,7 @@ async function mount(chat) {
             // Нажимаем родную кнопку таверны на скрытом стартовом экране
             chat.querySelector('.welcomePanel .openTemporaryChat')?.click();
         }),
+        button('fa-chess-knight', t('decor'), () => openDecorPicker(render)),
         button('fa-rotate', t('refresh'), () => remount()),
         button('fa-list', t('classic'), () => { classicView = true; sync(); }),
     );
@@ -232,7 +218,14 @@ function addSettingsPanel() {
     });
     langLabel.append(select);
 
-    body.append(enabledLabel, langLabel);
+    const spineLabel = el('label', 'checkbox_label');
+    const spineBox = el('input');
+    spineBox.type = 'checkbox';
+    spineBox.checked = settings().spineTitles;
+    spineBox.addEventListener('change', () => { settings().spineTitles = spineBox.checked; save(); render(); });
+    spineLabel.append(spineBox, el('span', '', t('spineTitles')));
+
+    body.append(enabledLabel, spineLabel, langLabel);
     panel.append(head, body);
     document.getElementById('extensions_settings2')?.append(panel);
 }
@@ -248,19 +241,21 @@ jQuery(() => {
     // Скрытие и карточка книги сохраняются после переименования чата или персонажа
     eventSource.on(eventTypes.CHAT_RENAMED, ({ avatarId, groupId, oldFileName, newFileName }) => {
         const make = (name) => bookKey({ group: groupId, avatar: avatarId, file: stripExt(name) });
-        for (const store of [settings().hidden, settings().books]) {
+        for (const store of [settings().hidden, settings().books, settings().favorites]) {
             moveKey(store, make(oldFileName), make(newFileName));
         }
+        renameInLayout(key => key === make(oldFileName) ? make(newFileName) : key);
         save();
     });
     eventSource.on(eventTypes.CHARACTER_RENAMED, (oldAvatar, newAvatar) => {
         const prefix = `char:${oldAvatar}/`;
-        for (const store of [settings().hidden, settings().books]) {
+        for (const store of [settings().hidden, settings().books, settings().favorites]) {
             for (const key of Object.keys(store).filter(k => k.startsWith(prefix))) {
                 moveKey(store, key, `char:${newAvatar}/${key.slice(prefix.length)}`);
             }
         }
         moveKey(settings().cycles, oldAvatar, newAvatar);
+        renameInLayout(key => key.startsWith(prefix) ? `char:${newAvatar}/${key.slice(prefix.length)}` : key);
         save();
     });
 });
@@ -269,4 +264,10 @@ function moveKey(store, from, to) {
     if (!(from in store) || from === to) return;
     store[to] = store[from];
     delete store[from];
+}
+
+function renameInLayout(rename) {
+    const { layout } = settings();
+    layout.fav = layout.fav.map(rename);
+    layout.main = layout.main.map(rename);
 }

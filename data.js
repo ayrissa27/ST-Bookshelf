@@ -15,6 +15,11 @@ export function settings() {
     data.hidden ??= {};
     data.books ??= {};
     data.cycles ??= {};
+    data.favorites ??= {};
+    data.layout ??= { fav: [], main: [] };
+    data.decor ??= {};
+    data.myDecor ??= [];
+    data.spineTitles ??= true;
     return data;
 }
 
@@ -66,4 +71,33 @@ export function cover(book) {
     }
     if (!sources.length) box.append(el('i', 'fa-solid fa-users'));
     return box;
+}
+
+/** Уменьшает картинку и сохраняет её на сервере таверны */
+export async function uploadImage(file, prefix) {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = el('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const [header, image] = canvas.toDataURL('image/webp', 0.9).split(',');
+    const format = header.includes('image/webp') ? 'webp' : 'png';
+    const response = await fetch('/api/images/upload', {
+        method: 'POST',
+        headers: ctx().getRequestHeaders(),
+        body: JSON.stringify({ image, format, ch_name: 'bookshelf', filename: `${prefix}_${Date.now()}` }),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const { path } = await response.json();
+    return '/' + path.replace(/\\/g, '/').replace(/^\//, '').split('/').map(encodeURIComponent).join('/');
+}
+
+export const formatRating = (value) => Number(value).toFixed(2).replace(/0$/, '').replace(/\.0$/, '');
+
+export function stars(value) {
+    const node = el('span', 'stbs-starbar', '★★★★★');
+    node.style.setProperty('--fill', `${(value || 0) * 20}%`);
+    node.setAttribute('aria-hidden', 'true');
+    return node;
 }
