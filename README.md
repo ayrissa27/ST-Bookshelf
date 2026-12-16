@@ -64,19 +64,6 @@
 
 Открывается правой кнопкой мыши или двойным касанием. Здесь собрано всё о чате:
 
-<table>
-<tr>
-<td width="33%"><img src="docs/screens/card.png" alt="Карточка книги"></td>
-<td width="33%"><img src="docs/screens/edit.png" alt="Редактирование книги"></td>
-<td width="33%"><img src="docs/screens/crop.png" alt="Обрезка фото корешка"></td>
-</tr>
-<tr>
-<td align="center">Карточка</td>
-<td align="center">Редактирование</td>
-<td align="center">Обрезка корешка</td>
-</tr>
-</table>
-
 | Поле | Откуда берётся | Можно изменить |
 |---|---|---|
 | **Название** | название файла чата | да (файл не переименовывается) |
@@ -109,22 +96,11 @@
 
 Кнопка с шахматным конём открывает каталог по категориям: **свечи и светильники**, **фигурки и скульптуры**, **растения и вазы**, **подвески**.
 
-<table>
-<tr>
-<td width="60%"><img src="docs/screens/decor.png" alt="Каталог декора"></td>
-<td width="40%" valign="top">
-
 - Встроенные предметы: свеча на подсвечнике, свеча в банке, кактус, растение, ваза с сухоцветами, котик, статуэтка, глобус, песочные часы, чашка чая, журавлики и звёздочки на нитках.
 - У свечей **тёплое свечение**, подвески **висят сверху**.
 - **Пустое место** — невидимая вставка, чтобы оставить промежуток между книгами.
 - Нажмите на предмет на полке: появится окно **размера** (ползунок) и кнопка «Убрать с полки».
 - Можно загрузить **свою картинку** (PNG/WebP с прозрачным фоном) или целый набор через [папку `decor/`](#-свой-декор).
-
-<img src="docs/screens/decor-size.png" alt="Размер предмета" width="260">
-
-</td>
-</tr>
-</table>
 
 ### 🎨 Стили полок
 
@@ -134,36 +110,14 @@
 
 Интерфейс полностью адаптирован под телефон: карточки открываются **на весь экран**, поля и кнопки не выходят за края, а все кнопки достаточно крупные для пальца (от 44 пикселей). Жесты описаны [ниже](#-управление).
 
-<div align="center"><img src="docs/screens/mobile.png" alt="Полка и карточка на телефоне" width="760"></div>
-
 ---
 
 ## 📥 Установка
 
-### Через SillyTavern (рекомендуется)
-
 1. Откройте **Extensions** (иконка с тремя кубиками) → **Install extension**.
-2. Вставьте ссылку: `https://github.com/ayrissa/ST-Bookshelf`
+2. Вставьте ссылку: `https://github.com/ayrissa27/ST-Bookshelf`
 3. Нажмите **Install for all users** (или **Install just for me**).
 4. Перезагрузите страницу. Откройте стартовый экран (закройте чат): появится полка.
-
-### Вручную
-
-Скопируйте папку расширения в `SillyTavern/public/scripts/extensions/third-party/ST-Bookshelf` (для всех пользователей) или в `SillyTavern/data/<пользователь>/extensions/ST-Bookshelf` (для одного), затем перезагрузите страницу.
-
-### Android (Termux)
-
-Установка та же, но для кнопки «Install extension» на сервере нужен `git`:
-
-```bash
-pkg install git
-```
-
-После этого установите расширение из браузера по ссылке выше, как на компьютере.
-
-### Обновление
-
-**Extensions → Manage extensions** → кнопка обновления у Bookshelf → перезагрузка страницы. Ваша расстановка, оценки и декор сохранятся.
 
 ---
 
@@ -190,115 +144,3 @@ pkg install git
 - язык интерфейса: **Русский** (по умолчанию) или **English**.
 
 Кнопка со списком в шапке полки временно возвращает обычный стартовый экран SillyTavern, а «Открыть книжную полку» возвращает полку.
-
----
-
-## 🧰 Свой декор
-
-Положите PNG или WebP с **прозрачным фоном** в папку `decor/` и перечислите их в `decor/pack.json`. Предметы появятся в каталоге по категориям.
-
-```json
-{
-    "items": [
-        { "id": "candle-jar", "name": "Свеча в банке", "name_en": "Jar candle",
-          "category": "candles", "file": "candle-jar.png", "height": 70, "glow": "#ffb347" },
-        { "id": "athena", "name": "Афина", "category": "figures", "file": "athena.png", "height": 148 },
-        { "id": "mobile", "name": "Подвеска", "category": "hanging", "file": "mobile.png", "height": 110, "hang": true }
-    ]
-}
-```
-
-| Поле | Значение |
-|---|---|
-| `id` | уникальный и неизменный идентификатор |
-| `category` | `candles`, `figures`, `plants`, `hanging` или `other` |
-| `height` | высота на полке в пикселях (до 150) |
-| `glow` | цвет свечения вокруг предмета (необязательно) |
-| `hang` | `true`, если предмет висит сверху (необязательно) |
-
-Для личного пользования проще кнопка **«Загрузить свой декор»** в каталоге: картинка сохранится на вашем сервере SillyTavern. Если выкладываете картинки в публичный репозиторий, убедитесь, что у вас есть на них права.
-
----
-
-## 🔒 Данные и приватность
-
-- Расширение **не читает и не сохраняет API-ключи**, не обращается к внешним сайтам и не использует подключения к API.
-- Все настройки лежат в настройках SillyTavern (`settings.json` пользователя, раздел `ayrissa_bookshelf`). Загруженные картинки обложек, корешков и декора сохраняются на вашем сервере в `data/<пользователь>/user/images/bookshelf/`.
-- **Чаты не изменяются.** Единственное действие, затрагивающее их, это кнопка «Удалить чат», и она требует подтверждения.
-- Название, автор, оценка и другие поля хранятся только в настройках расширения, файл чата остаётся прежним. При переименовании чата или персонажа расширение переносит данные книги на новое имя. Если вдруг данные потерялись, напишите в Issues.
-
----
-
-## ❓ Вопросы и проблемы
-
-<details>
-<summary><b>Полка не появляется</b></summary>
-
-Полка показывается только на стартовом экране, когда чат не открыт. Закройте чат (меню → «Закрыть чат»). Проверьте, что расширение включено в настройках и страница перезагружена. Если полка всё равно пуста, нажмите кнопку обновления в шапке.
-</details>
-
-<details>
-<summary><b>На телефоне долго открывается чат</b></summary>
-
-После касания расширение ждёт около 0.3 секунды: так оно отличает одно касание от двойного. Это нужно для жеста «двойное касание — карточка».
-</details>
-
-<details>
-<summary><b>Книга не переносится на телефоне</b></summary>
-
-Удерживайте палец на месте около полсекунды, не двигая его. Если начать двигать раньше, это будет прокрутка. Перенос не работает в режиме поиска и при просмотре скрытых чатов.
-</details>
-
-<details>
-<summary><b>Где удалённый или скрытый чат?</b></summary>
-
-«Скрыть» не удаляет чат: нажмите «Скрытые» в шапке и верните его на полку. «Удалить чат» удаляет файл с перепиской безвозвратно.
-</details>
-
-<details>
-<summary><b>Как сообщить об ошибке?</b></summary>
-
-Создайте Issue в репозитории. Приложите версию SillyTavern, устройство и, если есть, красные сообщения из консоли браузера (F12 → Console).
-</details>
-
-Групповые чаты поддерживаются (обложка собирается из аватаров участников), но проверены меньше всего: если заметите странности, напишите.
-
----
-
-## ✅ Совместимость
-
-Проверено на **SillyTavern 1.19.1 (ветка release)**: на компьютере (Windows) и в Chromium с эмуляцией телефона (390×844 и 320×568), включая касания. На реальных телефонах расширение пока проверено меньше всего, поэтому отзывы о них особенно приветствуются. Нужен современный браузер (в интерфейсе используются `:has()` и `color-mix`).
-
----
-
-## 🗺️ Планы
-
-Идеи и пожелания принимаются в Issues. История версий в [CHANGELOG.md](CHANGELOG.md).
-
----
-
-## 🇬🇧 English
-
-**ST-Bookshelf** turns the SillyTavern start screen into a cozy bookshelf: every chat is a book with a cover (character avatar or your own picture), title, author, series, rating and status.
-
-**Highlights**
-
-- Books can be shown as cover, spine (with an optional custom photo, cropped with a frame) or lying in a stack, with adjustable height.
-- Drag books and decor between a *Favorites* shelf and the main shelf.
-- Decor with categories (candles, figurines, plants, hanging items), glow around candles, per-item size slider, plus your own PNG/WebP files or a ready-made pack in `decor/pack.json`.
-- Book card with title, author, message count, world (lorebooks), genre (tags), series (for chats), cycle (for characters), status, fractional rating (0–5, step 0.05) and dates.
-- Five shelf styles that follow your SillyTavern theme: Wood, Dark cabinet, Glass, Stone, Minimal.
-- Full phone support: tap opens the chat, double tap opens the card, long press moves a book; cards are full screen and every control is finger-sized.
-- Russian (default) and English UI. The extension never touches your API keys and makes no external requests.
-
-**Install:** Extensions → Install extension → `https://github.com/ayrissa/ST-Bookshelf`. On Termux run `pkg install git` first.
-
-**Controls:** PC: click = open chat, right click = card, drag with the mouse. Phone: tap = chat, double tap = card, hold = drag.
-
-Tested on SillyTavern 1.19.1 (release) on desktop and in phone emulation; feedback from real phones is welcome.
-
----
-
-## 📄 Лицензия
-
-[AGPL-3.0](LICENSE) © ayrissa
