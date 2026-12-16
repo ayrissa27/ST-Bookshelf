@@ -7,7 +7,6 @@
 ![Версия](https://img.shields.io/badge/версия-0.6.0-8a5a2b)
 ![SillyTavern](https://img.shields.io/badge/SillyTavern-release%201.19.1-2f6f4f)
 ![Платформы](https://img.shields.io/badge/ПК%20%C2%B7%20телефон-поддерживаются-3b5b8a)
-![Лицензия](https://img.shields.io/badge/лицензия-AGPL--3.0-555)
 
 
 </div>
