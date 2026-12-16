@@ -9,6 +9,28 @@ const cache = new Map();
 
 export const resetShelfCache = () => cache.clear();
 
+/** Текущие данные для жестов: элементы кэшируются, а список книг меняется */
+const state = { books: [], handlers: null };
+let pointerType = 'mouse';
+let suppressUntil = 0;
+document.addEventListener('pointerdown', (event) => { pointerType = event.pointerType || 'mouse'; }, true);
+const isTouch = () => pointerType !== 'mouse';
+
+/** Касание: один раз — действие, дважды — второе действие. Мышь реагирует сразу */
+function tapHandler(single, double) {
+    let timer = 0;
+    return (event) => {
+        if (Date.now() < suppressUntil) return;
+        if (!isTouch() || event.detail === 0) return single();
+        if (timer) {
+            clearTimeout(timer);
+            timer = 0;
+            return double();
+        }
+        timer = setTimeout(() => { timer = 0; single(); }, 280);
+    };
+}
+
 export function addDecor(item) {
     const id = DECOR + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     settings().decor[id] = { ...item };
@@ -122,10 +144,11 @@ function bookNode(book, handlers) {
         }
     }
     if (data.status) node.append(el('span', `stbs-dot stbs-status-${data.status}`));
-    node.addEventListener('click', () => handlers.open(book));
+    node.addEventListener('click', tapHandler(() => handlers.open(book), () => handlers.card(book)));
     node.addEventListener('contextmenu', (event) => {
         event.preventDefault();
-        handlers.card(book);
+        // Долгое нажатие на телефоне переносит книгу, карточка открывается двойным касанием
+        if (!isTouch()) handlers.card(book);
     });
     return node;
 }
@@ -152,13 +175,104 @@ function decorNode(key, handlers) {
             handlers.change();
         });
     };
-    node.addEventListener('click', open);
-    node.addEventListener('contextmenu', open);
+    node.addEventListener('click', () => { if (Date.now() >= suppressUntil) open(new Event('click')); });
+    node.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        if (!isTouch()) open(event);
+    });
     return node;
+}
+
+function showCaret(shelf, x, y) {
+    const target = locate(shelf, x, y);
+    let caret = shelf.querySelector('.stbs-caret');
+    if (!target) return caret?.remove();
+    caret ??= shelf.appendChild(el('div', 'stbs-caret'));
+    const box = shelf.getBoundingClientRect();
+    caret.style.left = `${(target.after ? target.rect.right + 4 : target.rect.left - 5) - box.left}px`;
+    caret.style.top = `${target.rect.bottom - 150 - box.top}px`;
+}
+
+const clearCarets = (except) => document.querySelectorAll('.stbs-caret').forEach(c => { if (c.parentElement !== except) c.remove(); });
+const shelfAt = (x, y) => document.elementFromPoint(x, y)?.closest('.stbs-shelf[data-zone]') ?? null;
+
+/** Перенос пальцем: удержание поднимает предмет, дальше он следует за пальцем. Прокрутка до удержания работает как обычно */
+function startTouchDrag(node, key, event) {
+    if (node.dataset.canDrag !== '1' || !state.handlers) return;
+    const id = event.pointerId;
+    const start = { x: event.clientX, y: event.clientY };
+    const rect = node.getBoundingClientRect();
+    const scroller = document.getElementById('chat');
+    let x = start.x;
+    let y = start.y;
+    let ghost = null;
+    let timer = 0;
+    let frame = 0;
+    const block = (e) => { if (e.cancelable) e.preventDefault(); };
+
+    const loop = () => {
+        if (y < 90) scroller.scrollTop -= 14;
+        else if (y > window.innerHeight - 90) scroller.scrollTop += 14;
+        ghost.style.transform = `translate(${x - (start.x - rect.left)}px, ${y - (start.y - rect.top)}px) scale(1.08)`;
+        const shelf = shelfAt(x, y);
+        clearCarets(shelf);
+        if (shelf) showCaret(shelf, x, y);
+        frame = requestAnimationFrame(loop);
+    };
+
+    function end(drop) {
+        clearTimeout(timer);
+        cancelAnimationFrame(frame);
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onUp);
+        document.removeEventListener('pointercancel', onCancel);
+        document.removeEventListener('touchmove', block);
+        if (!ghost) return;
+        suppressUntil = Date.now() + 600;
+        const shelf = drop ? shelfAt(x, y) : null;
+        if (shelf) {
+            const target = locate(shelf, x, y);
+            move(state.books, key, shelf.dataset.zone, target?.key, target?.after);
+        }
+        ghost.remove();
+        node.classList.remove('stbs-dragging');
+        document.body.classList.remove('stbs-drag');
+        clearCarets();
+        state.handlers.change();
+    }
+    function onMove(e) {
+        if (e.pointerId !== id) return;
+        x = e.clientX;
+        y = e.clientY;
+        // Палец сдвинулся до удержания: это прокрутка, а не перенос
+        if (!ghost && Math.hypot(x - start.x, y - start.y) > 10) end(false);
+    }
+    function onUp(e) { if (e.pointerId === id) end(true); }
+    function onCancel(e) { if (e.pointerId === id) end(false); }
+
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onCancel);
+    timer = setTimeout(() => {
+        ghost = node.cloneNode(true);
+        ghost.classList.add('stbs-ghost');
+        Object.assign(ghost.style, { width: `${rect.width}px`, height: `${rect.height}px` });
+        document.body.append(ghost);
+        node.classList.add('stbs-dragging');
+        document.body.classList.add('stbs-drag');
+        document.addEventListener('touchmove', block, { passive: false });
+        navigator.vibrate?.(25);
+        frame = requestAnimationFrame(loop);
+    }, 450);
 }
 
 function addDrag(node, key) {
     node.dataset.key = key;
+    node.addEventListener('pointerdown', (event) => {
+        // Мышь использует обычное перетаскивание браузера, палец и стилус свой перенос
+        node.draggable = event.pointerType === 'mouse' && node.dataset.canDrag === '1';
+        if (event.pointerType !== 'mouse') startTouchDrag(node, key, event);
+    });
     node.addEventListener('dragstart', (event) => {
         event.dataTransfer.setData('text/stbs', key);
         event.dataTransfer.effectAllowed = 'move';
@@ -168,7 +282,7 @@ function addDrag(node, key) {
     node.addEventListener('dragend', () => {
         node.classList.remove('stbs-dragging');
         document.body.classList.remove('stbs-drag');
-        document.querySelectorAll('.stbs-caret').forEach(c => c.remove());
+        clearCarets();
     });
 }
 
@@ -213,15 +327,7 @@ function dropZone(shelf, zone, books, handlers) {
         event.preventDefault();
         cancelAnimationFrame(frame);
         const { clientX, clientY } = event;
-        frame = requestAnimationFrame(() => {
-            const target = locate(shelf, clientX, clientY);
-            let caret = shelf.querySelector('.stbs-caret');
-            if (!target) return caret?.remove();
-            caret ??= shelf.appendChild(el('div', 'stbs-caret'));
-            const box = shelf.getBoundingClientRect();
-            caret.style.left = `${(target.after ? target.rect.right + 4 : target.rect.left - 5) - box.left}px`;
-            caret.style.top = `${target.rect.bottom - 150 - box.top}px`;
-        });
+        frame = requestAnimationFrame(() => showCaret(shelf, clientX, clientY));
     });
     shelf.addEventListener('drop', (event) => {
         const key = event.dataTransfer.getData('text/stbs');
@@ -241,7 +347,7 @@ function fill(shelf, keys, byKey, handlers, canDrag) {
     for (const key of keys) {
         const book = byKey.get(key);
         const node = itemFor(key, byKey, handlers);
-        node.draggable = canDrag;
+        node.dataset.canDrag = canDrag ? '1' : '0';
         if (book && custom(book).view === 'lying') {
             const size = sizeOf(book).h;
             if (!pile || height + size > 150) {
@@ -271,6 +377,8 @@ function makeShelf(label) {
  * @param {object[]|null} filtered список для поиска и скрытых; null — обычная расстановка
  */
 export function drawShelves(root, books, filtered, handlers) {
+    state.books = books;
+    state.handlers = handlers;
     const { order, byKey } = zones(books);
     if (filtered) {
         const shelf = makeShelf(t('title'));
@@ -283,6 +391,7 @@ export function drawShelves(root, books, filtered, handlers) {
     for (const [zone, label] of [['fav', t('favorites')], ['main', t('allBooks')]]) {
         const keys = visible(order[zone]);
         const shelf = makeShelf(label);
+        shelf.dataset.zone = zone;
         fill(shelf, keys, byKey, handlers, true);
         if (zone === 'fav' && !keys.length) shelf.append(el('span', 'stbs-hint', t('favHint')));
         dropZone(shelf, zone, books, handlers);

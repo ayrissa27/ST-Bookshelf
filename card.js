@@ -121,7 +121,7 @@ export async function openCard(book, { books, openBook, onChange }) {
             if (value) info.append(el('dt', '', t(key)), el('dd', '', value));
         }
 
-        const views = el('div', 'stbs-actions');
+        const views = el('div', 'stbs-actions stbs-views');
         views.append(el('span', '', t('view')));
         for (const [key, icon] of [['cover', 'fa-image'], ['spine', 'fa-grip-lines-vertical'], ['lying', 'fa-grip-lines']]) {
             const choice = button(icon, t(`view_${key}`), () => {
@@ -201,7 +201,7 @@ export async function openCard(book, { books, openBook, onChange }) {
             el('small', '', t('precise')),
             button('fa-plus', '+0.05', () => set(value + .05)),
         );
-        const actions = el('div', 'stbs-actions stbs-center');
+        const actions = el('div', 'stbs-actions stbs-center stbs-sticky');
         actions.append(
             button('fa-check', t('save'), () => { setValue('rating', value); view(); }, true),
             button('fa-xmark', t('cancel'), view, true),
@@ -338,7 +338,7 @@ export async function openCard(book, { books, openBook, onChange }) {
             el('b', '', t('height')), heights, el('small', '', t('heightHint')),
         );
 
-        const actions = el('div', 'stbs-actions');
+        const actions = el('div', 'stbs-actions stbs-sticky');
         actions.append(saveButton, button('fa-xmark', t('cancel'), view, true));
         content.replaceChildren(form, media, ...lists, actions);
     }

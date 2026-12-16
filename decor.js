@@ -159,7 +159,7 @@ export function openDecorMenu(key, onChange) {
     const { Popup, POPUP_TYPE } = ctx();
     const item = settings().decor[key];
     const meta = decorMeta(item) ?? { name: '' };
-    const content = el('div', 'stbs-card stbs-center');
+    const content = el('div', 'stbs-card stbs-compact stbs-center');
     const popup = new Popup(content, POPUP_TYPE.DISPLAY, '', {});
     const preview = el('div', 'stbs-decorpreview');
     preview.append(decorArt(item));

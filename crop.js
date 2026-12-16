@@ -1,12 +1,13 @@
 import { ctx, t, el, button, fileButton, fileToCanvas } from './data.js';
 
-const VIEW_W = 300;
-const VIEW_H = 380;
 const MIN = 20;
 const HANDLES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 
 /** Редактор обрезки корешка. Возвращает холст с вырезанным фрагментом или null */
 export async function cropSpine(file) {
+    // Размер подстраивается под экран, чтобы редактор не выходил за края на телефоне
+    const VIEW_W = Math.max(160, Math.min(300, window.innerWidth - 48));
+    const VIEW_H = Math.max(200, Math.min(380, Math.round(window.innerHeight * 0.42)));
     let source = await fileToCanvas(file);
     let result = null;
     let scale = 1;
@@ -110,7 +111,7 @@ export async function cropSpine(file) {
         button('fa-rotate-right', t('rotate'), rotate, true),
         fileButton(t('otherPhoto'), 'image/*', async (next) => { source = await fileToCanvas(next); layout(); }),
     );
-    const bottom = el('div', 'stbs-actions stbs-center');
+    const bottom = el('div', 'stbs-actions stbs-center stbs-sticky');
     bottom.append(button('fa-xmark', t('cancel'), () => popup.completeCancelled(), true), done);
     content.append(el('h3', '', t('cropTitle')), box, el('small', 'stbs-center', t('cropHint')), actions, bottom);
 
