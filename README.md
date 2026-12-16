@@ -1,29 +1,20 @@
-# ST-Bookshelf / Книжная полка
+# Готовый набор декора / Decor pack
 
-Расширение для SillyTavern: вместо списка последних чатов на стартовом экране показывает книжную полку.
+Положи сюда PNG или WebP с прозрачным фоном и перечисли их в `pack.json`. Предметы появятся в окне «Декор» по категориям.
+Put PNG or WebP files with a transparent background here and list them in `pack.json`.
 
-## Возможности (0.3.0)
-- Все чаты, в том числе групповые, в виде книг с аватарами на обложках
-- Клик открывает чат; правая кнопка мыши открывает карточку книги
-- Карточка: название, автор, страницы, мир, жанр, серия, цикл, статус, оценка, даты, своя обложка, удаление чата
-- Поиск, просмотр и возврат скрытых чатов
-- Русский (по умолчанию) и английский язык
-- Цвета подстраиваются под тему таверны
+```json
+{
+    "items": [
+        { "id": "candle-jar", "name": "Свеча в банке", "name_en": "Jar candle", "category": "candles", "file": "candle-jar.png", "height": 70, "glow": "#ffb347" },
+        { "id": "athena", "name": "Афина", "category": "figures", "file": "athena.png", "height": 148 },
+        { "id": "bonsai", "name": "Бонсай", "category": "plants", "file": "bonsai.png", "height": 120 },
+        { "id": "mobile", "name": "Подвеска", "category": "hanging", "file": "mobile.png", "height": 110, "hang": true }
+    ]
+}
+```
 
-- Перетаскивание книг и декора мышью (ПК), верхняя полка «Избранное»
-- Вид книги: обложка, корешок, лежащий корешок
-- Встроенный декор и загрузка своего
-- Дробная оценка с шагом 0.05
-
-## Установка
-**Extensions → Install extension** → `https://github.com/ayrissa/ST-Bookshelf`
-
-Нужна релизная версия SillyTavern (проверено по коду 1.19.1).
-
-Расширение не обращается к API-ключам и не меняет файлы чатов (кроме удаления по твоей команде с подтверждением).
-
-## English
-Replaces the start screen chat list with a bookshelf. Click opens a chat, right click opens an editable book card. Russian and English UI.
-
-## License
-AGPL-3.0
+- `category`: `candles`, `figures`, `plants`, `hanging` или `other`
+- `height`: высота на полке в пикселях, не больше 150
+- `glow`: цвет свечения (необязательно), `hang`: предмет висит сверху (необязательно)
+- `id` должен быть уникальным и не меняться, иначе предмет пропадёт с полки
