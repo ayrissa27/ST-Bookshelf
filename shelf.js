@@ -1,5 +1,5 @@
 import { ctx, save, settings, t, bookKey, custom, titleOf, el, cover } from './data.js';
-import { decorArt } from './decor.js';
+import { decorArt, decorMeta, openDecorMenu } from './decor.js';
 
 const DECOR = 'decor:';
 const HEIGHTS = { low: 112, medium: 132, high: 150 };
@@ -132,20 +132,28 @@ function bookNode(book, handlers) {
 
 function decorNode(key, handlers) {
     const item = settings().decor[key];
+    const meta = decorMeta(item) ?? { height: 110, name: '' };
+    const height = Math.min(150, Math.round(meta.height * (item.scale ?? 1)));
     const node = el('button', `stbs-item stbs-decor stbs-decor-${item.type}`);
     node.type = 'button';
-    node.setAttribute('aria-label', t(`decor_${item.type}`));
+    node.setAttribute('aria-label', meta.name);
+    node.style.height = `${height}px`;
+    if (meta.hang) node.classList.add('stbs-hang', ...(meta.thread ? ['stbs-thread'] : []));
+    else if (item.type !== 'gap') node.style.marginTop = `${150 - height}px`;
+    if (meta.glow) {
+        node.classList.add('stbs-glow');
+        node.style.setProperty('--glow', meta.glow);
+    }
     node.append(decorArt(item));
-    const remove = async (event) => {
+    const open = (event) => {
         event.preventDefault();
-        if (!await ctx().Popup.show.confirm(t('removeDecor'), t(`decor_${item.type}`))) return;
-        delete settings().decor[key];
-        cache.delete(key);
-        save();
-        handlers.change();
+        openDecorMenu(key, () => {
+            cache.delete(key);
+            handlers.change();
+        });
     };
-    node.addEventListener('click', remove);
-    node.addEventListener('contextmenu', remove);
+    node.addEventListener('click', open);
+    node.addEventListener('contextmenu', open);
     return node;
 }
 

@@ -1,7 +1,7 @@
 import { openGroupById } from '../../../group-chats.js';
 import { ctx, save, settings, t, stripExt, bookKey, custom, titleOf, authorOf, genreOf, el, button } from './data.js';
 import { drawShelves, resetShelfCache } from './shelf.js';
-import { openDecorPicker, openStylePicker } from './decor.js';
+import { openDecorPicker, openStylePicker, loadPack } from './decor.js';
 import { openCard } from './card.js';
 
 const ACTIVE = 'stbs-active';
@@ -238,9 +238,10 @@ function addSettingsPanel() {
     document.getElementById('extensions_settings2')?.append(panel);
 }
 
-jQuery(() => {
+jQuery(async () => {
     const { eventSource, eventTypes } = ctx();
     addSettingsPanel();
+    await loadPack();
 
     const chat = document.getElementById('chat');
     new MutationObserver(sync).observe(chat, { childList: true });
