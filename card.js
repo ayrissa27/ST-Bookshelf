@@ -1,8 +1,10 @@
 import { deleteCharacterChatByName } from '../../../../script.js';
 import { deleteGroupChatByName } from '../../../group-chats.js';
 import {
-    STATUSES, ctx, save, settings, t, bookKey, custom, titleOf, authorOf, genreOf, worldOf, el, button, cover, uploadImage, stars, formatRating,
+    STATUSES, ctx, save, settings, t, bookKey, custom, titleOf, authorOf, genreOf, worldOf, el, button, cover,
+    uploadImage, uploadCanvas, fileButton, stars, formatRating,
 } from './data.js';
+import { cropSpine } from './crop.js';
 
 /** Даты первого и последнего сообщения (YYYY-MM-DD) */
 async function chatDates(book) {
@@ -77,6 +79,16 @@ export async function openCard(book, { books, openBook, onChange }) {
     const dates = await chatDates(book);
     const close = () => popup.completeCancelled();
 
+    function setValue(name, value) {
+        const entry = { ...custom(book) };
+        if (value) entry[name] = value;
+        else delete entry[name];
+        if (Object.keys(entry).length) settings().books[bookKey(book)] = entry;
+        else delete settings().books[bookKey(book)];
+        save();
+        onChange();
+    }
+
     function view() {
         const data = custom(book);
         const cycle = !book.group && settings().cycles[book.avatar];
@@ -109,6 +121,17 @@ export async function openCard(book, { books, openBook, onChange }) {
             if (value) info.append(el('dt', '', t(key)), el('dd', '', value));
         }
 
+        const views = el('div', 'stbs-actions');
+        views.append(el('span', '', t('view')));
+        for (const [key, icon] of [['cover', 'fa-image'], ['spine', 'fa-grip-lines-vertical'], ['lying', 'fa-grip-lines']]) {
+            const choice = button(icon, t(`view_${key}`), () => {
+                setValue('view', key === 'cover' ? '' : key);
+                view();
+            }, true);
+            choice.setAttribute('aria-pressed', String((data.view || 'cover') === key));
+            views.append(choice);
+        }
+
         const actions = el('div', 'stbs-actions');
         const remove = button('fa-trash', t('delete'), removeChat, true);
         remove.classList.add('stbs-danger');
@@ -132,17 +155,6 @@ export async function openCard(book, { books, openBook, onChange }) {
             remove,
         );
 
-        const views = el('div', 'stbs-actions');
-        views.append(el('span', '', t('view')));
-        for (const [key, icon] of [['cover', 'fa-image'], ['spine', 'fa-grip-lines-vertical'], ['lying', 'fa-grip-lines']]) {
-            const choice = button(icon, t(`view_${key}`), () => {
-                setValue('view', key === 'cover' ? '' : key);
-                view();
-            }, true);
-            choice.setAttribute('aria-pressed', String((data.view || 'cover') === key));
-            views.append(choice);
-        }
-
         content.replaceChildren(head, info, views);
         for (const [label, list] of related(book, books)) {
             const row = el('div', 'stbs-related');
@@ -161,16 +173,6 @@ export async function openCard(book, { books, openBook, onChange }) {
             content.append(el('b', '', label), row);
         }
         content.append(actions);
-    }
-
-    function setValue(name, value) {
-        const entry = { ...custom(book) };
-        if (value) entry[name] = value;
-        else delete entry[name];
-        if (Object.keys(entry).length) settings().books[bookKey(book)] = entry;
-        else delete settings().books[bookKey(book)];
-        save();
-        onChange();
     }
 
     function rating() {
@@ -212,6 +214,8 @@ export async function openCard(book, { books, openBook, onChange }) {
         const data = custom(book);
         const cycle = (!book.group && settings().cycles[book.avatar]) || {};
         let newCover = data.cover ?? '';
+        let spine = { src: data.spineImage ?? '', ratio: data.spineRatio ?? 0 };
+        let height = data.height ?? '';
 
         const title = input('text', data.title, book.file);
         const author = input('text', data.author, book.author);
@@ -242,8 +246,6 @@ export async function openCard(book, { books, openBook, onChange }) {
         status.addEventListener('change', toggleEnd);
         toggleEnd();
 
-        const file = input('file', '');
-        file.accept = 'image/*';
         const saveButton = button('fa-check', t('save'), () => {
             const entry = {
                 // Оценка и вид задаются в самой карточке
@@ -260,6 +262,9 @@ export async function openCard(book, { books, openBook, onChange }) {
                 start: start.value !== dates.start ? start.value : '',
                 end: end.value !== dates.end ? end.value : '',
                 cover: newCover,
+                spineImage: spine.src,
+                spineRatio: spine.src ? spine.ratio : 0,
+                height,
             };
             const filled = Object.fromEntries(Object.entries(entry).filter(([, v]) => v));
             if (Object.keys(filled).length) settings().books[bookKey(book)] = filled;
@@ -275,24 +280,46 @@ export async function openCard(book, { books, openBook, onChange }) {
             view();
         }, true);
 
-        file.addEventListener('change', async () => {
-            if (!file.files[0]) return;
+        const guarded = (work) => async (file) => {
             saveButton.disabled = true;
             try {
-                newCover = await uploadImage(file.files[0], 'cover');
-                toastr.info(t('coverReady'));
+                await work(file);
             } catch (error) {
-                console.error('[Bookshelf] cover', error);
+                console.error('[Bookshelf] upload', error);
                 toastr.error(t('coverError'));
             } finally {
                 saveButton.disabled = false;
             }
-        });
-        const resetCover = button('fa-rotate-left', t('resetCover'), () => {
-            newCover = '';
-            file.value = '';
-            toastr.info(t('coverReady'));
-        }, true);
+        };
+
+        const coverButtons = el('div', 'stbs-actions');
+        coverButtons.append(
+            fileButton(t('uploadCover'), 'image/*', guarded(async (file) => {
+                newCover = await uploadImage(file, 'cover');
+                toastr.info(t('coverReady'));
+            })),
+            button('fa-rotate-left', t('resetCover'), () => { newCover = ''; toastr.info(t('coverReady')); }, true),
+        );
+
+        const spineButtons = el('div', 'stbs-actions');
+        spineButtons.append(
+            fileButton(t('uploadSpine'), 'image/*', guarded(async (file) => {
+                const cropped = await cropSpine(file);
+                if (!cropped) return;
+                spine = { src: await uploadCanvas(cropped, 'spine', 500), ratio: cropped.width / cropped.height };
+                toastr.info(t('coverReady'));
+            })),
+            button('fa-trash', t('removeSpine'), () => { spine = { src: '', ratio: 0 }; toastr.info(t('coverReady')); }, true),
+        );
+
+        const heights = el('div', 'stbs-actions stbs-segment');
+        const refreshHeights = () => heights.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.value === height)));
+        for (const key of ['', 'low', 'medium', 'high']) {
+            const choice = button('fa-ruler-vertical', t(`height_${key || 'auto'}`), () => { height = key; refreshHeights(); }, true);
+            choice.dataset.value = key;
+            heights.append(choice);
+        }
+        refreshHeights();
 
         const form = el('div', 'stbs-form');
         form.append(
@@ -302,11 +329,18 @@ export async function openCard(book, { books, openBook, onChange }) {
             field(t('series'), series), field(t('seriesNo'), seriesNo),
         );
         if (!book.group) form.append(field(t('cycle'), cycleName), field(t('cycleNo'), cycleNo));
-        form.append(field(t('start'), start), endField, field(t('cover'), file), resetCover);
+        form.append(field(t('start'), start), endField);
+
+        const media = el('div', 'stbs-media');
+        media.append(
+            el('b', '', t('cover')), coverButtons,
+            el('b', '', t('spineSection')), spineButtons,
+            el('b', '', t('height')), heights, el('small', '', t('heightHint')),
+        );
 
         const actions = el('div', 'stbs-actions');
         actions.append(saveButton, button('fa-xmark', t('cancel'), view, true));
-        content.replaceChildren(form, ...lists, actions);
+        content.replaceChildren(form, media, ...lists, actions);
     }
 
     async function removeChat() {

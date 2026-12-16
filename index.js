@@ -1,7 +1,7 @@
 import { openGroupById } from '../../../group-chats.js';
 import { ctx, save, settings, t, stripExt, bookKey, custom, titleOf, authorOf, genreOf, el, button } from './data.js';
-import { drawShelves } from './shelf.js';
-import { openDecorPicker } from './decor.js';
+import { drawShelves, resetShelfCache } from './shelf.js';
+import { openDecorPicker, openStylePicker } from './decor.js';
 import { openCard } from './card.js';
 
 const ACTIVE = 'stbs-active';
@@ -107,6 +107,8 @@ function render() {
 async function mount(chat) {
     const root = el('div', 'stbs');
     root.lang = settings().lang;
+    root.dataset.style = settings().shelfStyle;
+    resetShelfCache();
 
     const header = el('div', 'stbs-header');
     const heading = el('div', 'stbs-heading');
@@ -128,6 +130,7 @@ async function mount(chat) {
             // Нажимаем родную кнопку таверны на скрытом стартовом экране
             chat.querySelector('.welcomePanel .openTemporaryChat')?.click();
         }),
+        button('fa-palette', t('shelfStyle'), () => openStylePicker(applyStyle)),
         button('fa-chess-knight', t('decor'), () => openDecorPicker(render)),
         button('fa-rotate', t('refresh'), () => remount()),
         button('fa-list', t('classic'), () => { classicView = true; sync(); }),
@@ -151,6 +154,11 @@ async function mount(chat) {
         console.error('[Bookshelf]', error);
         message.textContent = t('loadError');
     }
+}
+
+function applyStyle() {
+    const root = document.querySelector('.stbs');
+    if (root) root.dataset.style = settings().shelfStyle;
 }
 
 function unmount() {

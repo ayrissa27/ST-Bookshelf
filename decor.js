@@ -1,16 +1,70 @@
-import { ctx, save, settings, t, el, button, uploadImage } from './data.js';
+import { ctx, save, settings, t, el, button, fileButton, uploadImage, STYLES } from './data.js';
 import { addDecor } from './shelf.js';
 
-const svg = (w, body) => `<svg viewBox="0 0 ${w} 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`;
+const svg = (w, body) => `<svg viewBox="0 0 ${w} 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<linearGradient id="gWax" x1="0" x2="1"><stop offset="0" stop-color="#cdb98f"/><stop offset=".45" stop-color="#fff6e2"/><stop offset="1" stop-color="#c3ae82"/></linearGradient>
+<radialGradient id="gGlow"><stop offset="0" stop-color="#ffd27a" stop-opacity=".6"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+<linearGradient id="gFlame" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff8a1f"/><stop offset=".6" stop-color="#ffc247"/><stop offset="1" stop-color="#fff2b8"/></linearGradient>
+<linearGradient id="gBrass" x1="0" x2="1"><stop offset="0" stop-color="#7a5a22"/><stop offset=".4" stop-color="#e6c670"/><stop offset="1" stop-color="#6d4f1c"/></linearGradient>
+<linearGradient id="gCactus" x1="0" x2="1"><stop offset="0" stop-color="#2f6b3c"/><stop offset=".4" stop-color="#6fb56c"/><stop offset="1" stop-color="#2a5d36"/></linearGradient>
+<linearGradient id="gClay" x1="0" x2="1"><stop offset="0" stop-color="#9c4f2c"/><stop offset=".45" stop-color="#d98558"/><stop offset="1" stop-color="#8e4526"/></linearGradient>
+<linearGradient id="gCeramic" x1="0" x2="1"><stop offset="0" stop-color="#b9b3a6"/><stop offset=".4" stop-color="#fbf8f0"/><stop offset="1" stop-color="#aaa497"/></linearGradient>
+<linearGradient id="gLeaf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7bc47f"/><stop offset="1" stop-color="#2d6a3a"/></linearGradient>
+<linearGradient id="gCat" x1="0" x2="1"><stop offset="0" stop-color="#16141a"/><stop offset=".35" stop-color="#4a4452"/><stop offset="1" stop-color="#121016"/></linearGradient>
+<linearGradient id="gMarble" x1="0" x2="1"><stop offset="0" stop-color="#a9a496"/><stop offset=".4" stop-color="#f4f1e8"/><stop offset="1" stop-color="#97917f"/></linearGradient>
+<radialGradient id="gSphere" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#8cc3e6"/><stop offset=".6" stop-color="#3a78a6"/><stop offset="1" stop-color="#1c4568"/></radialGradient>
+<linearGradient id="gTeal" x1="0" x2="1"><stop offset="0" stop-color="#1f5a5c"/><stop offset=".4" stop-color="#4fa3a0"/><stop offset="1" stop-color="#1a4d50"/></linearGradient>
+<linearGradient id="gWood" x1="0" x2="1"><stop offset="0" stop-color="#5a3a1f"/><stop offset=".5" stop-color="#a87444"/><stop offset="1" stop-color="#4f3219"/></linearGradient>
+<linearGradient id="gGlass" x1="0" x2="1"><stop offset="0" stop-color="#cfe6f2" stop-opacity=".35"/><stop offset=".4" stop-color="#ffffff" stop-opacity=".6"/><stop offset="1" stop-color="#9ec4d8" stop-opacity=".3"/></linearGradient>
+</defs>${body}</svg>`;
 
-/** Встроенный декор: простые рисунки, чтобы не зависеть от внешних картинок */
+const shadow = (cx, rx) => `<ellipse cx="${cx}" cy="97" rx="${rx}" ry="3" fill="#000" opacity=".35"/>`;
+
+/** Встроенный декор: векторные рисунки с объёмом и тенью, чтобы не зависеть от внешних файлов */
 export const BUILTIN = {
-    candle: svg(44, '<path d="M22 8c9 11 6 21 0 22-6-1-9-11 0-22z" fill="#ffb347"/><path d="M22 18c4 6 3 11 0 11s-4-5 0-11z" fill="#fff3b0"/><path d="M22 30v7" stroke="#333" stroke-width="2"/><rect x="10" y="36" width="24" height="56" rx="4" fill="#f1e3c6"/><path d="M10 40q6 16 9 3t15 2v-5z" fill="#fff5df"/><rect x="4" y="92" width="36" height="8" rx="3" fill="#8a6d3b"/>'),
-    cactus: svg(60, '<rect x="22" y="14" width="18" height="60" rx="9" fill="#4f8a55"/><path d="M24 52h-7a7 7 0 0 1-7-7V34a5 5 0 0 1 10 0v8h4zM38 46h8V30a5 5 0 0 1 10 0v17a9 9 0 0 1-9 9h-9z" fill="#4f8a55"/><path d="M31 18v52M15 36v8M51 32v12" stroke="#a9d18e" stroke-dasharray="2 5"/><path d="M12 72h38l-6 28H18z" fill="#c4704a"/><rect x="10" y="68" width="42" height="9" rx="2" fill="#d98a62"/>'),
-    plant: svg(70, '<g fill="#5c9962"><ellipse cx="35" cy="30" rx="10" ry="24"/><ellipse cx="18" cy="46" rx="9" ry="21" transform="rotate(-42 18 46)"/><ellipse cx="52" cy="46" rx="9" ry="21" transform="rotate(42 52 46)"/></g><path d="M35 14v56M35 66 14 38M35 66l22-28" stroke="#315c38" fill="none"/><path d="M16 66h38l-5 34H21z" fill="#e8ddc8"/><path d="M18 78h34" stroke="#6f8f86" stroke-width="5"/>'),
-    cat: svg(66, '<path d="M48 92c14 2 18-12 12-20" stroke="#2f2b33" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M14 98c-4-26 4-46 18-46s22 20 18 46z" fill="#3a3540"/><path d="M16 40V14l11 9h10l11-9v26a16 14 0 0 1-32 0z" fill="#3a3540"/><circle cx="26" cy="36" r="2.5" fill="#f2c94c"/><circle cx="38" cy="36" r="2.5" fill="#f2c94c"/><rect x="8" y="96" width="50" height="4" fill="#8a6d3b"/>'),
-    statue: svg(52, '<circle cx="26" cy="20" r="11" fill="#d9d4c7"/><path d="M26 32c-12 0-16 10-15 20l6 24h18l6-24c1-10-3-20-15-20z" fill="#d9d4c7"/><path d="M20 38q6 20 2 36" stroke="#b5ad9c" fill="none" stroke-width="2"/><rect x="11" y="76" width="30" height="8" fill="#bdb5a3"/><rect x="6" y="84" width="40" height="16" rx="2" fill="#8f887a"/>'),
-    globe: svg(64, '<circle cx="32" cy="42" r="26" fill="#4a7fa5"/><path d="M14 32q12-12 22-6t-4 14-14 2zM34 50q14-4 14 4t-12 12z" fill="#8fb573"/><path d="M50 16a32 32 0 0 1-40 48" stroke="#b8923f" stroke-width="4" fill="none"/><path d="M28 72v18" stroke="#b8923f" stroke-width="5"/><rect x="12" y="90" width="34" height="10" rx="3" fill="#8a6d3b"/>'),
+    candle: svg(44, `${shadow(22, 19)}<circle cx="22" cy="22" r="22" fill="url(#gGlow)"/>
+<path d="M22 8c8 10 6 19 0 20-6-1-8-10 0-20z" fill="url(#gFlame)"/><path d="M22 17c3 4 2 8 0 8s-3-4 0-8z" fill="#fffbe6"/>
+<rect x="21" y="27" width="2" height="8" fill="#2b2420"/><path d="M11 36h22v54q-11 5-22 0z" fill="url(#gWax)"/>
+<ellipse cx="22" cy="36" rx="11" ry="3" fill="#fff9ea"/><path d="M14 37q1 11 3.5 11t2.5-11" fill="#fff9ea"/>
+<path d="M5 90h34l-3 7H8z" fill="url(#gBrass)"/><ellipse cx="22" cy="90" rx="17" ry="2.5" fill="#f0d98a"/>`),
+    cactus: svg(62, `${shadow(31, 24)}<path d="M26 52h-8a8 8 0 0 1-8-8V33a5.5 5.5 0 0 1 11 0v6h5z" fill="url(#gCactus)"/>
+<path d="M36 46h9a8 8 0 0 0 8-8V28a5.5 5.5 0 0 0-11 0v10h-6z" fill="url(#gCactus)"/>
+<rect x="22" y="10" width="19" height="64" rx="9.5" fill="url(#gCactus)"/><path d="M28 14v56M31.5 12v60M35 14v56" stroke="#1f4a2a" stroke-opacity=".35" fill="none"/>
+<path d="M27 20l-4-2M36 24l4-2M27 40l-4-2M36 48l4-2M27 58l-4-2M14 36l-3-2M49 30l3-2" stroke="#f3ecd2" stroke-width="1.2"/>
+<circle cx="31.5" cy="9" r="4.5" fill="#e65f8a"/><circle cx="31.5" cy="9" r="2" fill="#ffd1df"/>
+<path d="M13 70h36l-5 28H18z" fill="url(#gClay)"/><rect x="10" y="65" width="42" height="10" rx="2.5" fill="url(#gClay)"/><rect x="10" y="65" width="42" height="3" rx="1.5" fill="#f0b48b" opacity=".7"/>`),
+    plant: svg(72, `${shadow(36, 24)}<g stroke="#245a30" stroke-width="1.2">
+<path d="M36 70C30 44 34 22 36 10c4 14 8 34 0 60z" fill="url(#gLeaf)"/>
+<path d="M36 70C18 62 8 44 10 28c16 6 26 22 26 42z" fill="url(#gLeaf)"/>
+<path d="M36 70c18-8 28-26 26-42C46 34 36 50 36 70z" fill="url(#gLeaf)"/>
+<path d="M34 72C20 74 6 66 4 52c14 0 26 8 30 20z" fill="url(#gLeaf)"/>
+<path d="M38 72c14 2 28-6 30-20-14 0-26 8-30 20z" fill="url(#gLeaf)"/></g>
+<path d="M36 70V14M36 66 14 34M36 66l22-32" stroke="#1f4a2a" stroke-opacity=".5" fill="none"/>
+<path d="M17 68h38l-4 31H21z" fill="url(#gCeramic)"/><rect x="14" y="64" width="44" height="9" rx="3" fill="url(#gCeramic)"/><path d="M19 83h34" stroke="#6f8f86" stroke-width="5" opacity=".8"/>`),
+    cat: svg(66, `${shadow(33, 24)}<path d="M46 94c18 2 20-14 11-24" stroke="url(#gCat)" stroke-width="7" fill="none" stroke-linecap="round"/>
+<path d="M13 96C9 68 18 50 33 50s24 18 20 46z" fill="url(#gCat)"/>
+<path d="M15 39V13l12 9h12l12-9v26a19 15 0 0 1-36 0z" fill="url(#gCat)"/><path d="M19 16l7 6M47 16l-7 6" stroke="#8a6f86" stroke-width="2" opacity=".6"/>
+<ellipse cx="26" cy="35" rx="3.2" ry="3.6" fill="#f6d34a"/><ellipse cx="40" cy="35" rx="3.2" ry="3.6" fill="#f6d34a"/><rect x="25" y="32" width="2" height="7" rx="1" fill="#111"/><rect x="39" y="32" width="2" height="7" rx="1" fill="#111"/>
+<path d="M31 42h4l-2 2.5z" fill="#d78a9a"/><path d="M22 76q4 10 2 18" stroke="#fff" stroke-opacity=".15" stroke-width="3" fill="none"/>`),
+    statue: svg(56, `${shadow(28, 22)}<rect x="8" y="82" width="40" height="16" rx="2" fill="url(#gMarble)"/><rect x="12" y="76" width="32" height="8" rx="2" fill="url(#gMarble)"/>
+<path d="M28 34c-11 0-16 8-15 18l5 24h20l5-24c1-10-4-18-15-18z" fill="url(#gMarble)"/>
+<path d="M19 78q-3-14-1-24M37 78q3-14 1-24" stroke="#8f8878" stroke-opacity=".5" fill="none"/>
+<ellipse cx="28" cy="20" rx="11" ry="13" fill="url(#gMarble)"/><path d="M18 18q4-10 12-8 6 1 8 8-8-5-12-1-6-2-8 1z" fill="#8f8878" opacity=".55"/>
+<rect x="23" y="30" width="10" height="9" fill="#cfc9b8"/>`),
+    globe: svg(66, `${shadow(33, 22)}<path d="M33 66v20" stroke="url(#gBrass)" stroke-width="5"/><rect x="14" y="88" width="38" height="10" rx="3" fill="url(#gWood)"/><path d="M16 86h34l-3 5H19z" fill="url(#gBrass)"/>
+<circle cx="33" cy="40" r="27" fill="url(#gSphere)"/><path d="M14 30q12-12 22-5t-4 14-14 4zM36 50q14-5 15 3t-12 13z" fill="#8fc07a"/><path d="M10 40h46M33 13c-12 14-12 40 0 54M33 13c12 14 12 40 0 54" stroke="#fff" stroke-opacity=".25" fill="none"/>
+<path d="M54 14a33 33 0 0 1-44 52" stroke="url(#gBrass)" stroke-width="3.5" fill="none"/><ellipse cx="24" cy="26" rx="7" ry="4" transform="rotate(-35 24 26)" fill="#fff" opacity=".35"/>`),
+    vase: svg(60, `${shadow(30, 20)}<g stroke="#8a6a3b" stroke-width="1.3" fill="none"><path d="M30 50C24 34 16 22 14 8M30 50C30 32 30 20 30 4M30 50C36 34 44 22 46 8M28 50C20 40 12 36 6 30M32 50C40 40 48 36 54 30"/></g>
+<g fill="#e8d6b5" opacity=".95"><ellipse cx="14" cy="9" rx="5" ry="9"/><ellipse cx="30" cy="6" rx="5" ry="10"/><ellipse cx="46" cy="9" rx="5" ry="9"/><ellipse cx="6" cy="30" rx="4" ry="7" transform="rotate(-50 6 30)"/><ellipse cx="54" cy="30" rx="4" ry="7" transform="rotate(50 54 30)"/></g>
+<path d="M22 46h16c4 8 12 18 11 32-1 14-8 20-19 20s-18-6-19-20c-1-14 7-24 11-32z" fill="url(#gTeal)"/><ellipse cx="30" cy="46" rx="8" ry="2.5" fill="#0f3436"/><path d="M20 66q10 6 20 0" stroke="#fff" stroke-opacity=".25" fill="none" stroke-width="3"/>`),
+    hourglass: svg(44, `${shadow(22, 17)}<rect x="4" y="6" width="36" height="7" rx="2" fill="url(#gWood)"/><rect x="4" y="87" width="36" height="7" rx="2" fill="url(#gWood)"/>
+<path d="M10 13h24c0 18-8 24-10 37 2 13 10 19 10 37H10c0-18 8-24 10-37-2-13-10-19-10-37z" fill="url(#gGlass)" stroke="#9ec4d8" stroke-opacity=".6"/>
+<path d="M13 16h18c-1 8-5 12-9 17-4-5-8-9-9-17z" fill="#e8c27a" opacity=".35"/><path d="M22 52v22" stroke="#e8c27a" stroke-width="1.4"/><path d="M12 86h20c-1-8-5-13-10-17-5 4-9 9-10 17z" fill="#e8c27a"/>
+<path d="M4 6v88M40 6v88" stroke="url(#gWood)" stroke-width="3"/>`),
+    teacup: svg(64, `${shadow(32, 26)}<path d="M26 40q-3-8 2-12M34 40q-3-9 3-14M42 40q-3-8 2-12" stroke="#fff" stroke-opacity=".35" stroke-width="2" fill="none" stroke-linecap="round"/>
+<ellipse cx="32" cy="92" rx="28" ry="6" fill="url(#gCeramic)"/><ellipse cx="32" cy="90" rx="16" ry="3" fill="#dcd6c8"/>
+<path d="M12 52h40c0 22-8 36-20 36S12 74 12 52z" fill="url(#gCeramic)"/><ellipse cx="32" cy="52" rx="20" ry="4" fill="#6b3f26"/><ellipse cx="32" cy="51" rx="20" ry="3.4" fill="none" stroke="#fff" stroke-opacity=".6"/>
+<path d="M51 58c10-2 10 14-2 14" stroke="#e9e3d4" stroke-width="3.5" fill="none"/><path d="M16 62q16 6 32 0" stroke="#6f8f86" stroke-width="3" fill="none" opacity=".7"/>`),
 };
 
 export function decorArt(item) {
@@ -61,14 +115,9 @@ export function openDecorPicker(onChange) {
             grid.append(wrap);
         }
 
-        const file = el('input', 'text_pole');
-        file.type = 'file';
-        file.accept = 'image/png,image/webp';
-        file.addEventListener('change', async () => {
-            if (!file.files[0]) return;
+        const upload = fileButton(t('uploadDecor'), 'image/png,image/webp', async (file) => {
             try {
-                const src = await uploadImage(file.files[0], 'decor');
-                settings().myDecor.push(src);
+                settings().myDecor.push(await uploadImage(file, 'decor'));
                 save();
                 view();
             } catch (error) {
@@ -76,11 +125,33 @@ export function openDecorPicker(onChange) {
                 toastr.error(t('coverError'));
             }
         });
-        const label = el('label', 'stbs-field');
-        label.append(el('span', '', t('uploadDecor')), file);
-        content.replaceChildren(el('h3', '', t('decor')), grid, label);
+        content.replaceChildren(el('h3', '', t('decor')), grid, el('small', '', t('decorHint')), upload);
     }
 
     view();
+    popup.show();
+}
+
+export function openStylePicker(onChange) {
+    const { Popup, POPUP_TYPE } = ctx();
+    const content = el('div', 'stbs-card');
+    const popup = new Popup(content, POPUP_TYPE.DISPLAY, '', {});
+    const grid = el('div', 'stbs-picker');
+    for (const style of STYLES) {
+        const tile = el('button', 'stbs-tile menu_button');
+        tile.type = 'button';
+        const swatch = el('div', 'stbs-swatch');
+        swatch.dataset.style = style;
+        tile.append(swatch, el('span', '', t(`style_${style}`)));
+        tile.setAttribute('aria-pressed', String(settings().shelfStyle === style));
+        tile.addEventListener('click', () => {
+            settings().shelfStyle = style;
+            save();
+            onChange();
+            popup.completeCancelled();
+        });
+        grid.append(tile);
+    }
+    content.append(el('h3', '', t('shelfStyle')), grid);
     popup.show();
 }

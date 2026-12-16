@@ -2,7 +2,12 @@ import { ctx, save, settings, t, bookKey, custom, titleOf, el, cover } from './d
 import { decorArt } from './decor.js';
 
 const DECOR = 'decor:';
+const HEIGHTS = { low: 112, medium: 132, high: 150 };
 const colors = new Map();
+/** Готовые элементы переиспользуются между перерисовками: так перетаскивание не заставляет браузер заново декодировать обложки */
+const cache = new Map();
+
+export const resetShelfCache = () => cache.clear();
 
 export function addDecor(item) {
     const id = DECOR + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -45,9 +50,26 @@ function move(books, key, zone, target, after) {
         if (zone === 'fav') settings().favorites[key] = true;
         else delete settings().favorites[key];
     }
-    // Ключи скрытых чатов тоже остаются на своих местах
     settings().layout = order;
     save();
+}
+
+const hash = (text) => [...text].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) >>> 0, 7);
+const thickness = (messages) => Math.min(46, 24 + Math.round(Math.sqrt(messages)));
+
+/** Размер книги на полке по выбранному виду и высоте */
+function sizeOf(book) {
+    const data = custom(book);
+    const view = data.view || 'cover';
+    const fixed = HEIGHTS[data.height];
+    if (view === 'lying') return { view, w: 134, h: thickness(book.messages) };
+    if (view === 'spine') {
+        const h = fixed ?? 130 + hash(bookKey(book)) % 21;
+        const w = data.spineImage ? Math.round(Math.min(80, Math.max(20, h * (data.spineRatio || 0.15)))) : thickness(book.messages);
+        return { view, w, h };
+    }
+    const h = fixed ?? 150;
+    return { view, w: Math.round(h * 2 / 3), h };
 }
 
 /** Средний цвет обложки для корешка */
@@ -71,23 +93,35 @@ function paintSpine(node, src) {
     colors.get(src).then(color => color && node.style.setProperty('--stbs-spine', color));
 }
 
-const thickness = (messages) => Math.min(46, 24 + Math.round(Math.sqrt(messages)));
-
 function bookNode(book, handlers) {
-    const view = custom(book).view || 'cover';
+    const data = custom(book);
+    const { view, w, h } = sizeOf(book);
     const node = el('button', `stbs-item stbs-book stbs-view-${view}`);
     node.type = 'button';
     node.setAttribute('aria-label', titleOf(book));
+    node.style.width = `${w}px`;
+    node.style.height = `${h}px`;
+    // Каждый ряд должен быть высотой 150px, иначе предметы не встанут на доску
+    if (view !== 'lying') node.style.marginTop = `${150 - h}px`;
     if (view === 'cover') {
         node.append(cover(book));
     } else {
-        if (view === 'spine') node.style.width = `${thickness(book.messages)}px`;
-        else node.style.height = `${thickness(book.messages)}px`;
-        paintSpine(node, custom(book).cover || (book.covers[0] && `/characters/${encodeURIComponent(book.covers[0])}`));
-        if (settings().spineTitles) node.append(el('span', 'stbs-spinetext', titleOf(book)));
+        if (data.spineImage && view === 'spine') {
+            node.style.backgroundImage = `url("${data.spineImage}")`;
+            node.classList.add('stbs-hasimage');
+        } else if (data.spineImage) {
+            const img = el('img', 'stbs-lyingimage');
+            img.src = data.spineImage;
+            img.alt = '';
+            img.draggable = false;
+            Object.assign(img.style, { width: `${h}px`, height: `${w}px` });
+            node.append(img);
+        } else {
+            paintSpine(node, data.cover || (book.covers[0] && `/characters/${encodeURIComponent(book.covers[0])}`));
+            if (settings().spineTitles) node.append(el('span', 'stbs-spinetext', titleOf(book)));
+        }
     }
-    const { status } = custom(book);
-    if (status) node.append(el('span', `stbs-dot stbs-status-${status}`));
+    if (data.status) node.append(el('span', `stbs-dot stbs-status-${data.status}`));
     node.addEventListener('click', () => handlers.open(book));
     node.addEventListener('contextmenu', (event) => {
         event.preventDefault();
@@ -106,6 +140,7 @@ function decorNode(key, handlers) {
         event.preventDefault();
         if (!await ctx().Popup.show.confirm(t('removeDecor'), t(`decor_${item.type}`))) return;
         delete settings().decor[key];
+        cache.delete(key);
         save();
         handlers.change();
     };
@@ -114,51 +149,93 @@ function decorNode(key, handlers) {
     return node;
 }
 
-function draggable(node, key, books, handlers) {
-    node.draggable = true;
+function addDrag(node, key) {
     node.dataset.key = key;
     node.addEventListener('dragstart', (event) => {
         event.dataTransfer.setData('text/stbs', key);
         event.dataTransfer.effectAllowed = 'move';
         node.classList.add('stbs-dragging');
+        document.body.classList.add('stbs-drag');
     });
-    node.addEventListener('dragend', () => node.classList.remove('stbs-dragging'));
+    node.addEventListener('dragend', () => {
+        node.classList.remove('stbs-dragging');
+        document.body.classList.remove('stbs-drag');
+        document.querySelectorAll('.stbs-caret').forEach(c => c.remove());
+    });
+}
+
+const signature = (book) => JSON.stringify([custom(book), book.messages, book.covers, settings().spineTitles]);
+
+function itemFor(key, byKey, handlers) {
+    const book = byKey.get(key);
+    const sig = book ? signature(book) : JSON.stringify(settings().decor[key]);
+    const hit = cache.get(key);
+    if (hit?.sig === sig) return hit.node;
+    const node = book ? bookNode(book, handlers) : decorNode(key, handlers);
+    addDrag(node, key);
+    cache.set(key, { sig, node });
+    return node;
+}
+
+/** Где окажется предмет, если отпустить его в точке (x, y) */
+function locate(shelf, x, y) {
+    const items = [...shelf.querySelectorAll('.stbs-item:not(.stbs-dragging)')];
+    if (!items.length) return null;
+    const entries = items.map(item => ({ item, r: (item.closest('.stbs-pile') ?? item).getBoundingClientRect() }));
+    const rows = new Map();
+    for (const entry of entries) {
+        const bottom = Math.round(entry.r.bottom);
+        rows.set(bottom, [...(rows.get(bottom) ?? []), entry]);
+    }
+    let best = null;
+    for (const [bottom, list] of rows) {
+        const distance = Math.abs(y - (bottom - 75));
+        if (!best || distance < best.distance) best = { distance, list };
+    }
+    const next = best.list.find(e => x < e.r.left + e.r.width / 2);
+    if (next) return { key: next.item.dataset.key, after: false, rect: next.r };
+    const last = best.list.at(-1);
+    return { key: last.item.dataset.key, after: true, rect: last.r };
 }
 
 function dropZone(shelf, zone, books, handlers) {
+    let frame = 0;
     shelf.addEventListener('dragover', (event) => {
-        if (event.dataTransfer.types.includes('text/stbs')) event.preventDefault();
+        if (!event.dataTransfer.types.includes('text/stbs')) return;
+        event.preventDefault();
+        cancelAnimationFrame(frame);
+        const { clientX, clientY } = event;
+        frame = requestAnimationFrame(() => {
+            const target = locate(shelf, clientX, clientY);
+            let caret = shelf.querySelector('.stbs-caret');
+            if (!target) return caret?.remove();
+            caret ??= shelf.appendChild(el('div', 'stbs-caret'));
+            const box = shelf.getBoundingClientRect();
+            caret.style.left = `${(target.after ? target.rect.right + 4 : target.rect.left - 5) - box.left}px`;
+            caret.style.top = `${target.rect.bottom - 150 - box.top}px`;
+        });
     });
     shelf.addEventListener('drop', (event) => {
         const key = event.dataTransfer.getData('text/stbs');
         if (!key) return;
         event.preventDefault();
-        event.stopPropagation();
-        // Ищем первый предмет, перед которым оказался курсор (по строкам, затем слева направо)
-        const items = [...shelf.querySelectorAll('.stbs-item')];
-        const next = items.find((item) => {
-            const r = item.getBoundingClientRect();
-            const slot = (item.closest('.stbs-pile') ?? item).getBoundingClientRect();
-            return event.clientY < slot.bottom + 40 && event.clientX < r.left + r.width / 2;
-        });
-        const last = items.filter(i => i.getBoundingClientRect().top < event.clientY).at(-1);
-        const rowEnded = next && last && next.getBoundingClientRect().top > event.clientY;
-        if (rowEnded) move(books, key, zone, last.dataset.key, true);
-        else move(books, key, zone, next?.dataset.key, false);
+        cancelAnimationFrame(frame);
+        const target = locate(shelf, event.clientX, event.clientY);
+        move(books, key, zone, target?.key, target?.after);
         handlers.change();
     });
 }
 
 /** Соседние лежащие книги складываются в стопку */
-function fill(shelf, keys, byKey, books, handlers, canDrag) {
+function fill(shelf, keys, byKey, handlers, canDrag) {
     let pile = null;
     let height = 0;
     for (const key of keys) {
         const book = byKey.get(key);
-        const node = book ? bookNode(book, handlers) : decorNode(key, handlers);
-        if (canDrag) draggable(node, key, books, handlers);
+        const node = itemFor(key, byKey, handlers);
+        node.draggable = canDrag;
         if (book && custom(book).view === 'lying') {
-            const size = thickness(book.messages);
+            const size = sizeOf(book).h;
             if (!pile || height + size > 150) {
                 pile = el('div', 'stbs-pile');
                 height = 0;
@@ -189,7 +266,7 @@ export function drawShelves(root, books, filtered, handlers) {
     const { order, byKey } = zones(books);
     if (filtered) {
         const shelf = makeShelf(t('title'));
-        fill(shelf, filtered.map(bookKey), byKey, books, handlers, false);
+        fill(shelf, filtered.map(bookKey), byKey, handlers, false);
         root.replaceChildren(shelf);
         return;
     }
@@ -198,7 +275,7 @@ export function drawShelves(root, books, filtered, handlers) {
     for (const [zone, label] of [['fav', t('favorites')], ['main', t('allBooks')]]) {
         const keys = visible(order[zone]);
         const shelf = makeShelf(label);
-        fill(shelf, keys, byKey, books, handlers, true);
+        fill(shelf, keys, byKey, handlers, true);
         if (zone === 'fav' && !keys.length) shelf.append(el('span', 'stbs-hint', t('favHint')));
         dropZone(shelf, zone, books, handlers);
         nodes.push(el('div', 'stbs-shelflabel', label), shelf);
